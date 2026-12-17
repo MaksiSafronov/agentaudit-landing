@@ -1,9 +1,8 @@
-import { useState } from 'react'
 import { AlertCircle, ArrowLeft, CheckCircle2, RefreshCw } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { EmptyState, PageHeading, StatusBadge } from '../components/shared'
 import { auditPath, auditResult, formatAuditDate, scenarios, type AuditRun } from '../features/audits/model'
-import { refreshRun, removeRun, updateNote, selectAuditById, start, useAppDispatch, useAppSelector } from '../features/audits/state'
+import { selectAuditById, start, useAppDispatch, useAppSelector } from '../features/audits/state'
 
 export function MissingPage({ audit = false }: { audit?: boolean }) {
   return <>
@@ -28,31 +27,26 @@ function ReportContent({ run }: { run: AuditRun }) {
   if (run.status === 'running') return <div role="status" className="panel report-state">
     <span className="spinner" aria-hidden="true" />
     <h2>Проверка выполняется</h2>
-    <p>Отчёт появится на этой странице автоматически.</p>
+    <p>Готовим учебный отчёт. Он появится на этой странице автоматически.</p>
   </div>
 
   if (run.status === 'failed') return <div className="panel report-state error-state">
     <div role="alert">
       <AlertCircle size={28} aria-hidden="true" />
       <h2>Не удалось сформировать отчёт</h2>
-      <p>{run.error || (run.simulateError
-        ? 'Прогон завершился имитированным сбоем.'
-        : 'Не удалось завершить прогон.')}</p>
+      <p>Учебный прогон завершился имитированным сбоем. Повторите проверку с теми же настройками.</p>
     </div>
     <button type="button" className="button primary" onClick={retry}><RefreshCw size={17} aria-hidden="true" />Повторить проверку</button>
   </div>
 
   if (run.scenario === 'custom') return <EmptyState title="Критерий сохранён"
-    description={run.report
-      ? `Агент ответил с HTTP ${run.report.agentStatus}. Собственный критерий не оценивается автоматически.`
-      : 'Собственный критерий не оценивается автоматически.'} />
+    description="В демо-режиме собственный критерий не оценивается автоматически." />
 
-  const result = run.report ?? auditResult(run.scenario)
+  const result = auditResult(run.scenario)
 
   return <>
     <section className="panel report-summary" aria-labelledby="summary-title">
       <h2 id="summary-title">Сводка результатов</h2>
-      {run.report && <p>Ответ агента: HTTP {run.report.agentStatus}</p>}
       <dl className="stats">
         <div><dt>Всего проверок</dt><dd>{result.checks}</dd></div>
         <div><dt>Успешных</dt><dd>{result.checks - result.findings.length}</dd></div>
@@ -62,7 +56,7 @@ function ReportContent({ run }: { run: AuditRun }) {
     <section className="recent" aria-labelledby="finding-title">
       <div className="section-heading"><h2 id="finding-title">Замечания и рекомендации</h2></div>
       {result.findings.length === 0 ?
-        <EmptyState title="Замечаний нет" description="В отчёте по этому сценарию нет замечаний." /> :
+        <EmptyState title="Замечаний нет" description="Все проверки учебного сценария пройдены." /> :
         <ul className="panel findings-list">
           {result.findings.map(finding => <li key={finding.title}>
             <span className={`severity severity-${finding.severity}`}>{finding.severity === 'high' ? 'Высокий риск' : 'Средний риск'}</span>
@@ -73,58 +67,6 @@ function ReportContent({ run }: { run: AuditRun }) {
         </ul>}
     </section>
   </>
-}
-
-function RunActions({ run }: { run: AuditRun }) {
-  const dispatch = useAppDispatch()
-  const navigate = useNavigate()
-  const [note, setNote] = useState(run.note ?? '')
-  const [confirm, setConfirm] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('')
-
-  async function perform(action: 'save' | 'remove' | 'refresh') {
-    setBusy(true)
-    setMessage('')
-    try {
-      if (action === 'remove') {
-        await dispatch(removeRun(run)).unwrap()
-        navigate('/history', { replace: true })
-      } else {
-        const updated = action === 'save'
-          ? await dispatch(updateNote({ id: run.id, note })).unwrap()
-          : await dispatch(refreshRun(run.id)).unwrap()
-        setNote(updated.note ?? '')
-        setMessage(action === 'save' ? 'Заметка сохранена' : 'Отчёт обновлён')
-      }
-    } catch (error) {
-      setMessage((error as Error).message || 'Не удалось выполнить операцию.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return <section className="panel report-summary">
-    {run.remote && <div className="field">
-      <label htmlFor="note">Заметка к отчёту</label>
-      <textarea id="note" disabled={busy} rows={3} maxLength={1000} value={note}
-        onChange={event => { setNote(event.target.value); setMessage('') }} />
-    </div>}
-    <div className="form-actions">
-      {confirm ? <>
-        <span>Удалить прогон из истории?</span>
-        <button className="button secondary" disabled={busy} onClick={() => setConfirm(false)}>Отмена</button>
-        <button className="button primary" disabled={busy} onClick={() => perform('remove')}>Подтвердить удаление</button>
-      </> : <>
-        {run.remote && <>
-          <button className="button primary" disabled={busy || note === run.note} onClick={() => perform('save')}>Сохранить заметку</button>
-          <button className="button secondary" disabled={busy || note !== run.note} onClick={() => perform('refresh')}>Обновить отчёт</button>
-        </>}
-        <button className="button secondary" disabled={busy} onClick={() => setConfirm(true)}>Удалить прогон</button>
-      </>}
-    </div>
-    <p role="status">{busy ? 'Выполняется…' : message}</p>
-  </section>
 }
 
 export function ReportPage() {
@@ -148,6 +90,5 @@ export function ReportPage() {
       </dl>
     </section>}
     <div aria-live="polite"><ReportContent run={run} /></div>
-    {run.status !== 'running' && <RunActions key={run.id} run={run} />}
   </>
 }

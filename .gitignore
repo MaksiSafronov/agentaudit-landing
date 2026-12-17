@@ -3,10 +3,3 @@
 node_modules/
 dist/
 coverage/
-
-.env
-.env.*
-!.env.example
-storybook-static/
-playwright-report/
-test-results/
