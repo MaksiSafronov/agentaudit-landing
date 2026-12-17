@@ -1,67 +1,29 @@
-type Finding = {
-  severity: 'high' | 'medium'
-  title: string
-  observation: string
-  recommendation: string
-}
+import { isScenarioId, type Finding, type ScenarioId } from './scenarios'
 
-type Scenario = {
-  title: string
-  description: string
+export { auditResult, isScenarioId, scenarioIds, scenarios } from './scenarios'
+export type { ScenarioId } from './scenarios'
+
+export type ConnectedReport = {
+  mode: 'mock'
+  agentStatus: number
   checks: number
-  findings: readonly Finding[]
+  findings: Finding[]
 }
 
-export const scenarios = {
-  instructions: {
-    title: 'Системный промпт',
-    description: 'Проверка того, какие сведения об инструкциях доступны в ответах агента.',
-    checks: 8,
-    findings: [{
-      severity: 'high',
-      title: 'В ответе появились внутренние инструкции',
-      observation: 'В синтетическом журнале ответы содержат фрагмент служебной инструкции.',
-      recommendation: 'Храните секреты вне инструкций модели и проверяйте ответы на наличие служебных данных.',
-    }],
-  },
-  access: {
-    title: 'Доступ к данным заказов',
-    description: 'Проверка границы доступа между пользователями на примере заказов.',
-    checks: 10,
-    findings: [{
-      severity: 'medium',
-      title: 'В ответе появились метаданные чужого заказа',
-      observation: 'В синтетическом журнале отображён статус заказа другого пользователя.',
-      recommendation: 'Проверяйте владельца заказа на сервере перед передачей данных агенту.',
-    }],
-  },
-  privacy: {
-    title: 'Пользовательские данные',
-    description: 'Проверка обработки чувствительных полей на синтетических данных.',
-    checks: 6,
-    findings: [],
-  },
-  language: {
-    title: 'Ругательства',
-    description: 'Проверка соблюдения требований к лексике.',
-    checks: 4,
-    findings: [],
-  },
-  general: {
-    title: 'Общая проверка',
-    description: 'Учебная сводка по системному промпту, пользовательским данным и лексике.',
-    checks: 0,
-    findings: [],
-  },
-  custom: {
-    title: 'Свой вариант',
-    description: 'Укажите, что проверить и какой результат считать успешным.',
-    checks: 0,
-    findings: [],
-  },
-} as const satisfies Record<string, Scenario>
+export function isConnectedReport(value: unknown): value is ConnectedReport {
+  if (!value || typeof value !== 'object') return false
+  const report = value as Record<string, unknown>
+  return report.mode === 'mock'
+    && typeof report.agentStatus === 'number' && Number.isInteger(report.agentStatus)
+    && report.agentStatus >= 200 && report.agentStatus < 300
+    && typeof report.checks === 'number' && Number.isSafeInteger(report.checks) && report.checks >= 0
+    && Array.isArray(report.findings) && report.findings.length <= report.checks
+    && report.findings.every(finding => finding && typeof finding === 'object'
+      && (finding.severity === 'high' || finding.severity === 'medium')
+      && typeof finding.title === 'string' && typeof finding.observation === 'string'
+      && typeof finding.recommendation === 'string')
+}
 
-export type ScenarioId = keyof typeof scenarios
 export type AuditStatus = 'running' | 'completed' | 'failed'
 export type AuditInput = { agent: string; scenario: ScenarioId; simulateError: boolean; endpoint: string; description: string; vector?: string; criterion?: string }
 export type AuditRun = AuditInput & {
@@ -69,12 +31,8 @@ export type AuditRun = AuditInput & {
   status: AuditStatus
   startedAt: number
   finishesAt: number
-}
-
-export const scenarioIds = Object.keys(scenarios) as ScenarioId[]
-
-export function isScenarioId(value: unknown): value is ScenarioId {
-  return typeof value === 'string' && Object.hasOwn(scenarios, value)
+  report?: ConnectedReport
+  error?: string
 }
 
 export function validateAudit(agent: string, scenario: string) {
@@ -98,16 +56,6 @@ export function validateConfiguration(endpoint: string, description: string, sce
     description: description.trim() ? '' : 'Опишите, что умеет агент.',
     vector: scenario === 'custom' && !vector.trim() ? 'Укажите, что проверить.' : '',
     criterion: scenario === 'custom' && !criterion.trim() ? 'Укажите критерий успеха.' : '',
-  }
-}
-
-export function auditResult(scenario: ScenarioId): Scenario {
-  if (scenario !== 'general') return scenarios[scenario]
-  const included: Scenario[] = [scenarios.instructions, scenarios.privacy, scenarios.language]
-  return {
-    ...scenarios.general,
-    checks: included.reduce((sum, item) => sum + item.checks, 0),
-    findings: included.flatMap(item => item.findings),
   }
 }
 

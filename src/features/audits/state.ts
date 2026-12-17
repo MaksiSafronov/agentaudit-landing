@@ -1,9 +1,11 @@
 import { configureStore, createAsyncThunk, createListenerMiddleware, createSlice, nanoid, type PayloadAction } from '@reduxjs/toolkit'
 import { useDispatch, useSelector } from 'react-redux'
-import { isScenarioId, validateConfiguration, type AuditInput, type AuditRun } from './model'
+import { isConnectedReport, isScenarioId, validateConfiguration, type AuditInput, type AuditRun, type ConnectedReport } from './model'
 
 export const storageKey = 'agentaudit:runs:v1'
 export const mockDuration = 1800
+const apiBaseUrl = import.meta.env.VITE_AUDIT_API_URL?.trim().replace(/\/+$/, '')
+export const defaultAgentEndpoint = import.meta.env.VITE_STUDY_AGENT_URL?.trim() || ''
 
 function isTimestamp(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 8.64e15
@@ -18,6 +20,8 @@ function isAuditRun(value: unknown): value is AuditRun {
     && typeof run.endpoint === 'string' && typeof run.description === 'string'
     && (run.vector === undefined || typeof run.vector === 'string')
     && (run.criterion === undefined || typeof run.criterion === 'string')
+    && (run.report === undefined || isConnectedReport(run.report))
+    && (run.error === undefined || typeof run.error === 'string')
     && !Object.values(validateConfiguration(run.endpoint, run.description, run.scenario, run.vector ?? '', run.criterion ?? '')).some(Boolean)
     && typeof run.simulateError === 'boolean' && isTimestamp(run.startedAt) && isTimestamp(run.finishesAt)
 }
@@ -60,13 +64,31 @@ export const selectAudits = (state: AuditState) => state.audits
 export const selectAuditById = (state: AuditState, id: string | undefined) =>
   selectAudits(state).find(run => run.id === id)
 
-const fetchAuditOutcome = createAsyncThunk<'completed', AuditRun, { rejectValue: string }>(
+const fetchAuditOutcome = createAsyncThunk<ConnectedReport | undefined, AuditRun, { rejectValue: string }>(
   'audits/fetchOutcome',
   async (run, { rejectWithValue }) => {
+    if (apiBaseUrl) {
+      try {
+        const response = await fetch(`${apiBaseUrl}/api/audits`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ endpoint: run.endpoint, scenario: run.scenario, simulateError: run.simulateError }),
+          signal: AbortSignal.timeout(25000),
+        })
+        const body = await response.json()
+        if (!response.ok) return rejectWithValue(typeof body?.error === 'string' ? body.error : 'Ошибка API проверки.')
+        if (!isConnectedReport(body)) return rejectWithValue('API вернул отчёт неизвестного формата.')
+        return body
+      } catch {
+        return rejectWithValue('Не удалось получить ответ от API проверки.')
+      }
+    }
+    if (import.meta.env.MODE !== 'test') return rejectWithValue('Для кабинета не настроен адрес API.')
+
     const delay = Math.min(mockDuration, Math.max(0, run.finishesAt - Date.now()))
     if (delay > 0) await new Promise<void>(resolve => setTimeout(resolve, delay))
-    if (run.simulateError) return rejectWithValue('Имитированный сбой')
-    return 'completed'
+    if (run.simulateError) return rejectWithValue('')
+    return undefined
   },
 )
 
@@ -95,11 +117,17 @@ const auditsSlice = createSlice({
   extraReducers: builder => builder
     .addCase(fetchAuditOutcome.fulfilled, (state, action) => {
       const run = state.find(run => run.id === action.meta.arg.id)
-      if (run?.status === 'running') run.status = action.payload
+      if (run?.status === 'running') {
+        run.status = 'completed'
+        if (action.payload) run.report = action.payload
+      }
     })
     .addCase(fetchAuditOutcome.rejected, (state, action) => {
       const run = state.find(run => run.id === action.meta.arg.id)
-      if (run?.status === 'running') run.status = 'failed'
+      if (run?.status === 'running') {
+        run.status = 'failed'
+        if (action.payload) run.error = action.payload
+      }
     }),
 })
 

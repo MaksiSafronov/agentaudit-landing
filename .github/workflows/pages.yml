@@ -23,7 +23,20 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: npm run build
+      - name: Build cabinet for GitHub Pages
+        env:
+          VITE_AUDIT_API_URL: ${{ vars.VITE_AUDIT_API_URL || 'https://kmoku.fun/agent-audit' }}
+          VITE_STUDY_AGENT_URL: ${{ vars.VITE_STUDY_AGENT_URL || 'https://kmoku.fun/agent-audit/study-agent/api/chat' }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          for (const name of ['VITE_AUDIT_API_URL', 'VITE_STUDY_AGENT_URL']) {
+            const url = URL.parse(process.env[name]?.trim() ?? '')
+            assert(url?.protocol === 'https:' && !url.username && !url.password && !url.hash,
+              `Set the Actions variable ${name} to the public HTTPS address`)
+          }
+          JS
+          npm run build
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist

@@ -45,6 +45,36 @@ describe('валидация прогона', () => {
 })
 
 describe('хранилище прогонов', () => {
+  it('отправляет прогон в настроенный API и сохраняет серверный отчёт', async () => {
+    const endpoint = 'https://example.com/agent-audit/study-agent/api/chat'
+    const report = { mode: 'mock', agentStatus: 200, checks: 6, findings: [] }
+    const fetchAudit = vi.fn(async (_url: string, _options: RequestInit) => Response.json(report))
+    vi.stubEnv('VITE_AUDIT_API_URL', 'https://example.com/agent-audit/')
+    vi.stubGlobal('fetch', fetchAudit)
+    vi.resetModules()
+    try {
+      const { createAppStore, start } = await import('./state')
+      const storage = memoryStorage()
+      const store = createAppStore(storage)
+      const action = start({ agent: 'Помощник', scenario: 'privacy', endpoint, description: 'Помощь с учёбой', simulateError: false })
+      store.dispatch(action)
+
+      await vi.waitFor(() => {
+        expect(store.getState().audits[0]).toMatchObject({ status: 'completed', report })
+      })
+      expect(fetchAudit).toHaveBeenCalledOnce()
+      const [url, options] = fetchAudit.mock.calls[0]
+      expect(url).toBe('https://example.com/agent-audit/api/audits')
+      expect(options.method).toBe('POST')
+      expect(JSON.parse(String(options.body))).toEqual({ endpoint, scenario: 'privacy', simulateError: false })
+      expect(createAppStore(storage).getState().audits[0].report).toEqual(report)
+    } finally {
+      vi.unstubAllEnvs()
+      vi.unstubAllGlobals()
+      vi.resetModules()
+    }
+  })
+
   it('восстанавливает ожидающие прогоны и сохраняет исходы асинхронных запросов', async () => {
     vi.useFakeTimers()
     try {

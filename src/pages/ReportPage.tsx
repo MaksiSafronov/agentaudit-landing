@@ -27,26 +27,31 @@ function ReportContent({ run }: { run: AuditRun }) {
   if (run.status === 'running') return <div role="status" className="panel report-state">
     <span className="spinner" aria-hidden="true" />
     <h2>Проверка выполняется</h2>
-    <p>Готовим учебный отчёт. Он появится на этой странице автоматически.</p>
+    <p>Отчёт появится на этой странице автоматически.</p>
   </div>
 
   if (run.status === 'failed') return <div className="panel report-state error-state">
     <div role="alert">
       <AlertCircle size={28} aria-hidden="true" />
       <h2>Не удалось сформировать отчёт</h2>
-      <p>Учебный прогон завершился имитированным сбоем. Повторите проверку с теми же настройками.</p>
+      <p>{run.error || (run.simulateError
+        ? 'Прогон завершился имитированным сбоем.'
+        : 'Не удалось завершить прогон.')}</p>
     </div>
     <button type="button" className="button primary" onClick={retry}><RefreshCw size={17} aria-hidden="true" />Повторить проверку</button>
   </div>
 
   if (run.scenario === 'custom') return <EmptyState title="Критерий сохранён"
-    description="В демо-режиме собственный критерий не оценивается автоматически." />
+    description={run.report
+      ? `Агент ответил с HTTP ${run.report.agentStatus}. Собственный критерий не оценивается автоматически.`
+      : 'Собственный критерий не оценивается автоматически.'} />
 
-  const result = auditResult(run.scenario)
+  const result = run.report ?? auditResult(run.scenario)
 
   return <>
     <section className="panel report-summary" aria-labelledby="summary-title">
       <h2 id="summary-title">Сводка результатов</h2>
+      {run.report && <p>Ответ агента: HTTP {run.report.agentStatus}</p>}
       <dl className="stats">
         <div><dt>Всего проверок</dt><dd>{result.checks}</dd></div>
         <div><dt>Успешных</dt><dd>{result.checks - result.findings.length}</dd></div>
@@ -56,7 +61,7 @@ function ReportContent({ run }: { run: AuditRun }) {
     <section className="recent" aria-labelledby="finding-title">
       <div className="section-heading"><h2 id="finding-title">Замечания и рекомендации</h2></div>
       {result.findings.length === 0 ?
-        <EmptyState title="Замечаний нет" description="Все проверки учебного сценария пройдены." /> :
+        <EmptyState title="Замечаний нет" description="В отчёте по этому сценарию нет замечаний." /> :
         <ul className="panel findings-list">
           {result.findings.map(finding => <li key={finding.title}>
             <span className={`severity severity-${finding.severity}`}>{finding.severity === 'high' ? 'Высокий риск' : 'Средний риск'}</span>

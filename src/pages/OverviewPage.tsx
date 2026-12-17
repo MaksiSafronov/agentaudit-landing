@@ -1,17 +1,17 @@
 import { ArrowRight, ClipboardCheck, Plus, ShieldCheck } from 'lucide-react'
 import { Link } from 'react-router'
 import { AuditList, EmptyState, PageHeading } from '../components/shared'
-import { auditPath, auditResult } from '../features/audits/model'
+import { auditPath, auditResult, scenarios } from '../features/audits/model'
 import { selectAudits, useAppSelector } from '../features/audits/state'
 
 export function OverviewPage() {
   const runs = useAppSelector(selectAudits)
   const completed = runs.filter(run => run.status === 'completed')
   const latest = completed.find(run => run.scenario !== 'custom')
-  const result = latest && auditResult(latest.scenario)
+  const result = latest && (latest.report ?? auditResult(latest.scenario))
 
   return <>
-    <PageHeading title="Обзор проверок" description="Запускайте учебные проверки LLM-агентов и изучайте результаты."
+    <PageHeading title="Обзор проверок" description="Запускайте проверки LLM-агентов и открывайте отчёты."
       action={<Link className="button primary" to="/new"><Plus size={19} aria-hidden="true" />Новая проверка</Link>} />
 
     <section className="overview-panel panel" aria-labelledby="overview-title">
@@ -28,7 +28,7 @@ export function OverviewPage() {
         <span className="report-caption"><ClipboardCheck size={17} aria-hidden="true" /> Последний отчёт</span>
         {latest && result ? <>
           <h3>{latest.agent}</h3>
-          <p>{result.title}</p>
+          <p>{scenarios[latest.scenario].title}</p>
           <dl className="report-stats">
             <div><dt>Успешных проверок</dt><dd>{result.checks - result.findings.length} / {result.checks}</dd></div>
             <div><dt>Замечания</dt><dd>{result.findings.length}</dd></div>
