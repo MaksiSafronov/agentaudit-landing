@@ -1,0 +1,40 @@
+import { test, expect } from '@playwright/test'
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/#/new')
+  await page.getByLabel('Имя агента').fill('Помощник')
+  await page.getByLabel('Описание агента').fill('Помогает учиться')
+  await page.getByLabel('Сценарий проверки').selectOption('privacy')
+})
+
+test('SQLite history, search, edit, reload and delete', async ({ page }) => {
+  const created = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/api/audits'))
+  await page.getByText('Запустить проверку').click()
+  expect((await created).status()).toBe(201)
+  await expect(page.getByText('Ответ агента: HTTP 200')).toBeVisible()
+  await page.getByRole('link', { name: 'История', exact: true }).click()
+  await page.getByRole('searchbox').fill('Помощник')
+  await page.getByRole('link', { name: /Открыть прогон/ }).click()
+  const note = page.getByLabel('Заметка к отчёту')
+  await note.fill('Проверено')
+  await page.getByText('Сохранить заметку').click()
+  await expect(page.getByText('Заметка сохранена')).toBeVisible()
+  await page.evaluate(() => localStorage.removeItem('agentaudit:runs:v1'))
+  await page.reload()
+  await expect(note).toHaveValue('Проверено')
+  await page.getByText('Обновить отчёт').click()
+  await expect(page.getByText('Отчёт обновлён')).toBeVisible()
+  await page.getByText('Удалить прогон').click()
+  await page.getByText('Подтвердить удаление').click()
+  await expect(page.getByText('История пока пуста')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('История пока пуста')).toBeVisible()
+})
+
+test('server error and successful retry', async ({ page }) => {
+  await page.getByRole('checkbox').check()
+  await page.getByText('Запустить проверку').click()
+  await expect(page.getByRole('alert')).toContainText('Имитированный сбой')
+  await page.getByText('Повторить проверку').click()
+  await expect(page.getByText('Замечаний нет')).toBeVisible()
+})

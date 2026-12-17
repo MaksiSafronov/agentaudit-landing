@@ -33,6 +33,8 @@ export type AuditRun = AuditInput & {
   finishesAt: number
   report?: ConnectedReport
   error?: string
+  note?: string
+  remote?: boolean
 }
 
 export function validateAudit(agent: string, scenario: string) {

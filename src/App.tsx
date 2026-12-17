@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useAppSelector } from './features/audits/state'
 import { History, LayoutDashboard, Plus } from 'lucide-react'
 import { NavLink, Outlet, Route, Routes, useLocation } from 'react-router'
 import { OverviewPage } from './pages/OverviewPage'
@@ -13,6 +14,7 @@ const navigation = [
 ]
 
 function Workspace() {
+  const sync = useAppSelector(state => state.sync)
   const { pathname } = useLocation()
   const main = useRef<HTMLElement>(null)
   const previousPath = useRef(pathname)
@@ -47,7 +49,10 @@ function Workspace() {
       <div className="topbar">
         <span>Кабинет проверок</span>
       </div>
-      <main className="content" id="workspace-main" tabIndex={-1} ref={main}><Outlet /></main>
+      <main className="content" id="workspace-main" tabIndex={-1} ref={main}>
+        {sync === 'offline' && <p role="status">Серверная история недоступна. Показываем записи этого браузера.</p>}
+        {sync === 'loading' ? <p role="status">Загружаем историю…</p> : <Outlet />}
+      </main>
     </div>
   </div>
 }

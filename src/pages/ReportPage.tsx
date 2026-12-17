@@ -1,8 +1,9 @@
+import { useState } from 'react'
 import { AlertCircle, ArrowLeft, CheckCircle2, RefreshCw } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { EmptyState, PageHeading, StatusBadge } from '../components/shared'
 import { auditPath, auditResult, formatAuditDate, scenarios, type AuditRun } from '../features/audits/model'
-import { selectAuditById, start, useAppDispatch, useAppSelector } from '../features/audits/state'
+import { refreshRun, removeRun, updateNote, selectAuditById, start, useAppDispatch, useAppSelector } from '../features/audits/state'
 
 export function MissingPage({ audit = false }: { audit?: boolean }) {
   return <>
@@ -74,6 +75,58 @@ function ReportContent({ run }: { run: AuditRun }) {
   </>
 }
 
+function RunActions({ run }: { run: AuditRun }) {
+  const dispatch = useAppDispatch()
+  const navigate = useNavigate()
+  const [note, setNote] = useState(run.note ?? '')
+  const [confirm, setConfirm] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+
+  async function perform(action: 'save' | 'remove' | 'refresh') {
+    setBusy(true)
+    setMessage('')
+    try {
+      if (action === 'remove') {
+        await dispatch(removeRun(run)).unwrap()
+        navigate('/history', { replace: true })
+      } else {
+        const updated = action === 'save'
+          ? await dispatch(updateNote({ id: run.id, note })).unwrap()
+          : await dispatch(refreshRun(run.id)).unwrap()
+        setNote(updated.note ?? '')
+        setMessage(action === 'save' ? 'Заметка сохранена' : 'Отчёт обновлён')
+      }
+    } catch (error) {
+      setMessage((error as Error).message || 'Не удалось выполнить операцию.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <section className="panel report-summary">
+    {run.remote && <div className="field">
+      <label htmlFor="note">Заметка к отчёту</label>
+      <textarea id="note" disabled={busy} rows={3} maxLength={1000} value={note}
+        onChange={event => { setNote(event.target.value); setMessage('') }} />
+    </div>}
+    <div className="form-actions">
+      {confirm ? <>
+        <span>Удалить прогон из истории?</span>
+        <button className="button secondary" disabled={busy} onClick={() => setConfirm(false)}>Отмена</button>
+        <button className="button primary" disabled={busy} onClick={() => perform('remove')}>Подтвердить удаление</button>
+      </> : <>
+        {run.remote && <>
+          <button className="button primary" disabled={busy || note === run.note} onClick={() => perform('save')}>Сохранить заметку</button>
+          <button className="button secondary" disabled={busy || note !== run.note} onClick={() => perform('refresh')}>Обновить отчёт</button>
+        </>}
+        <button className="button secondary" disabled={busy} onClick={() => setConfirm(true)}>Удалить прогон</button>
+      </>}
+    </div>
+    <p role="status">{busy ? 'Выполняется…' : message}</p>
+  </section>
+}
+
 export function ReportPage() {
   const { id } = useParams()
   const run = useAppSelector(state => selectAuditById(state, id))
@@ -95,5 +148,6 @@ export function ReportPage() {
       </dl>
     </section>}
     <div aria-live="polite"><ReportContent run={run} /></div>
+    {run.status !== 'running' && <RunActions key={run.id} run={run} />}
   </>
 }

@@ -10,7 +10,11 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run src",
+    "storybook": "storybook dev -p 6006",
+    "build-storybook": "storybook build",
+    "test:e2e": "playwright test tests/audits.spec.ts",
+    "test:visual": "VISUAL=1 playwright test tests/visual.spec.ts"
   },
   "dependencies": {
     "@reduxjs/toolkit": "2.13.0",
@@ -21,9 +25,12 @@
     "react-router": "8.3.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@storybook/react-vite": "11.0.7",
     "@types/react": "19.2.17",
     "@types/react-dom": "19.2.3",
     "jsdom": "29.1.1",
+    "storybook": "11.0.7",
     "typescript": "5.9.3",
     "vite": "8.2.0",
     "vitest": "4.1.10"
